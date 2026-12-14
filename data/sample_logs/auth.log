@@ -1,0 +1,11 @@
+Dec 14 08:01:12 prod-bastion-01 sshd[3101]: Accepted publickey for ops_admin from 10.10.1.25 port 50214 ssh2
+Dec 14 08:04:05 prod-bastion-01 sudo: ops_admin : TTY=pts/0 ; PWD=/home/ops_admin ; USER=root ; COMMAND=/usr/bin/systemctl status nginx
+Dec 14 08:10:01 prod-bastion-01 sshd[3201]: Failed password for invalid user root from 185.220.101.45 port 54001 ssh2
+Dec 14 08:10:06 prod-bastion-01 sshd[3202]: Failed password for invalid user admin from 185.220.101.45 port 54002 ssh2
+Dec 14 08:10:11 prod-bastion-01 sshd[3203]: Failed password for invalid user ubuntu from 185.220.101.45 port 54003 ssh2
+Dec 14 08:10:16 prod-bastion-01 sshd[3204]: Failed password for deploy from 185.220.101.45 port 54004 ssh2
+Dec 14 08:10:21 prod-bastion-01 sshd[3205]: Failed password for deploy from 185.220.101.45 port 54005 ssh2
+Dec 14 08:10:26 prod-bastion-01 sshd[3206]: Failed password for deploy from 185.220.101.45 port 54006 ssh2
+Dec 14 08:10:42 prod-bastion-01 sshd[3209]: Accepted password for deploy from 185.220.101.45 port 54012 ssh2
+Dec 14 08:11:03 prod-bastion-01 sudo: deploy : TTY=pts/1 ; PWD=/home/deploy ; USER=root ; COMMAND=/bin/bash
+Dec 14 08:11:25 prod-bastion-01 useradd[3240]: new user: name=svc_backup, UID=1099, GID=1099

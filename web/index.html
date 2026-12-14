@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SentinelPulse — SIEM &amp; Log Correlation Dashboard</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 2L3 6v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V6l-9-4z"/>
+          <path d="M8 12l2.5 2.5L16 9"/>
+        </svg>
+      </div>
+      <div>
+        <h1>SentinelPulse <span class="badge-soc">SOC SIEM</span></h1>
+        <p class="subtitle">Multi-Source Log Correlation &amp; Threat Monitoring</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <div class="sim-controls">
+        <select id="simScenario" aria-label="Attack simulation scenario">
+          <option value="all">All Attack Scenarios</option>
+          <option value="ssh_compromise">SSH Brute Force -&gt; Compromise</option>
+          <option value="web_c2">Web Exploit -&gt; Outbound C2</option>
+          <option value="port_scan">Network Port Scan</option>
+          <option value="windows_intrusion">Windows PowerShell &amp; Log Clear</option>
+        </select>
+        <button id="btnSimulate" class="btn btn-danger">Run Attack Simulation</button>
+      </div>
+      <button id="btnOpenIngest" class="btn btn-secondary">+ Ingest Log</button>
+      <label class="toggle-wrap" title="Auto-refresh every 5 seconds">
+        <input type="checkbox" id="autoRefreshToggle" checked />
+        <span>Live (5s)</span>
+      </label>
+      <button id="btnRefresh" class="btn btn-primary">Refresh</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPI Strip -->
+    <section class="kpi-grid" aria-label="Key Security Metrics">
+      <div class="kpi-card">
+        <span class="kpi-label">Total Ingested Events</span>
+        <strong class="kpi-value" id="kpiTotalEvents">0</strong>
+        <span class="kpi-sub">Across all collectors</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Active Alerts</span>
+        <strong class="kpi-value text-amber" id="kpiOpenAlerts">0</strong>
+        <span class="kpi-sub" id="kpiTotalAlertsSub">0 total correlated</span>
+      </div>
+      <div class="kpi-card kpi-critical">
+        <span class="kpi-label">Critical Severity</span>
+        <strong class="kpi-value text-red" id="kpiCriticalAlerts">0</strong>
+        <span class="kpi-sub">Immediate triage required</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">High Severity</span>
+        <strong class="kpi-value text-orange" id="kpiHighAlerts">0</strong>
+        <span class="kpi-sub">Escalated detections</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Monitored Sources</span>
+        <strong class="kpi-value text-cyan" id="kpiSources">0</strong>
+        <span class="kpi-sub">Auth, Web, Firewall, Win</span>
+      </div>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="overview">Overview &amp; Analytics</button>
+      <button class="tab" data-tab="alerts">Alert Triage Queue <span id="tabAlertCount" class="pill-count">0</span></button>
+      <button class="tab" data-tab="logs">Live Log Explorer</button>
+      <button class="tab" data-tab="rules">Detection Rules</button>
+    </nav>
+
+    <!-- Toast Banner -->
+    <div id="toastBanner" class="toast hidden" role="status"></div>
+
+    <!-- TAB 1: OVERVIEW -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="grid-2-1">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Event Ingestion &amp; Elevated Threat Timeline</h2>
+            <span class="muted">Total vs High/Critical events per minute</span>
+          </div>
+          <canvas id="timelineCanvas" height="220"></canvas>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Events by Log Source</h2>
+            <span class="muted">Normalized telemetry</span>
+          </div>
+          <div id="sourceBreakdown" class="bars-list"></div>
+          <div class="divider"></div>
+          <div class="panel-header">
+            <h2>Alerts by Severity</h2>
+          </div>
+          <div id="alertSeverityBreakdown" class="sev-pills-grid"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Top Source IPs (Failures &amp; Threats)</h2>
+            <span class="muted">Click IP to inspect logs</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Source IP</th><th>Total Events</th><th>Failures / High</th><th>Action</th></tr>
+              </thead>
+              <tbody id="topIpsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Top Targeted Hosts</h2>
+            <span class="muted">Click host to filter logs</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Hostname</th><th>Total Events</th><th>High/Critical</th><th>Action</th></tr>
+              </thead>
+              <tbody id="topHostsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>MITRE ATT&amp;CK Coverage &amp; Active Detections</h2>
+          <span class="muted">Techniques observed in correlated alerts</span>
+        </div>
+        <div id="mitreMatrix" class="mitre-grid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ALERT TRIAGE QUEUE -->
+    <section id="tab-alerts" class="tab-panel">
+      <div class="panel">
+        <div class="toolbar">
+          <input type="text" id="alertSearch" placeholder="Search rule, IP, host, MITRE technique..." />
+          <select id="alertStatusFilter">
+            <option value="">All Statuses</option>
+            <option value="OPEN">OPEN</option>
+            <option value="INVESTIGATING">INVESTIGATING</option>
+            <option value="RESOLVED">RESOLVED</option>
+            <option value="FALSE_POSITIVE">FALSE POSITIVE</option>
+          </select>
+          <select id="alertSeverityFilter">
+            <option value="">All Severities</option>
+            <option value="critical">Critical</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+          <button id="btnFilterAlerts" class="btn btn-secondary">Apply</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Severity</th>
+                <th>Rule / Detection</th>
+                <th>Correlated Sources</th>
+                <th>Src IP / Host</th>
+                <th>MITRE ATT&amp;CK</th>
+                <th>Hits</th>
+                <th>Status</th>
+                <th>Last Seen</th>
+                <th>Triage</th>
+              </tr>
+            </thead>
+            <tbody id="alertsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: LIVE LOG EXPLORER -->
+    <section id="tab-logs" class="tab-panel">
+      <div class="panel">
+        <div class="toolbar">
+          <input type="text" id="logSearch" placeholder="Search raw log, message, IP, user, event_type..." />
+          <select id="logSourceFilter">
+            <option value="">All Sources</option>
+            <option value="linux_auth">Linux Auth / SSH</option>
+            <option value="web_access">Web Access (Nginx)</option>
+            <option value="firewall">Firewall (UFW)</option>
+            <option value="windows_security">Windows Security</option>
+          </select>
+          <select id="logSeverityFilter">
+            <option value="">All Severities</option>
+            <option value="critical">Critical</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+            <option value="info">Info</option>
+          </select>
+          <button id="btnFilterLogs" class="btn btn-secondary">Search</button>
+          <button id="btnClearLogFilters" class="btn btn-ghost">Reset</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Timestamp (UTC)</th>
+                <th>Source</th>
+                <th>Severity</th>
+                <th>Host</th>
+                <th>Src IP</th>
+                <th>Event Type</th>
+                <th>Message</th>
+              </tr>
+            </thead>
+            <tbody id="logsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: DETECTION RULES -->
+    <section id="tab-rules" class="tab-panel">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Active Correlation Rules (YAML)</h2>
+          <span class="muted">Single-event, sliding-window threshold, and cross-source sequence rules</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Type</th>
+                <th>Severity</th>
+                <th>Window / Threshold</th>
+                <th>MITRE ATT&amp;CK</th>
+                <th>Description</th>
+              </tr>
+            </thead>
+            <tbody id="rulesTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ALERT DETAIL & TRIAGE MODAL -->
+  <div id="alertModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <div>
+          <span id="modalAlertSev" class="sev-badge">CRITICAL</span>
+          <h3 id="modalAlertTitle">Alert Details</h3>
+        </div>
+        <button class="btn-close" id="closeAlertModal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="modalAlertDesc" class="muted"></p>
+        <div class="meta-grid" id="modalAlertMeta"></div>
+
+        <div class="triage-box">
+          <h4>Analyst Triage &amp; Notes</h4>
+          <div class="triage-controls">
+            <select id="modalAlertStatus">
+              <option value="OPEN">OPEN</option>
+              <option value="INVESTIGATING">INVESTIGATING</option>
+              <option value="RESOLVED">RESOLVED</option>
+              <option value="FALSE_POSITIVE">FALSE_POSITIVE</option>
+            </select>
+            <button id="btnSaveTriage" class="btn btn-primary">Save Triage Update</button>
+          </div>
+          <textarea id="modalAlertNotes" rows="3" placeholder="Document investigation findings, containment actions, or false-positive justification..."></textarea>
+        </div>
+
+        <div class="evidence-section">
+          <h4>Correlated Evidence Events (<span id="evidenceCount">0</span>)</h4>
+          <div id="modalEvidenceList" class="evidence-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RAW LOG INSPECTOR MODAL -->
+  <div id="logModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Normalized Event Inspector</h3>
+        <button class="btn-close" id="closeLogModal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <h4>Raw Log Line</h4>
+        <pre id="modalRawLog" class="code-box"></pre>
+        <h4>Normalized ECS-Style Event (JSON)</h4>
+        <pre id="modalNormJson" class="code-box"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- MANUAL LOG INGESTION MODAL -->
+  <div id="ingestModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Ingest Raw Security Logs</h3>
+        <button class="btn-close" id="closeIngestModal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <label class="field-label" for="ingestSourceHint">Source Hint (optional)</label>
+        <select id="ingestSourceHint">
+          <option value="">Auto-detect format</option>
+          <option value="auth">Linux Auth / SSH (syslog)</option>
+          <option value="web">Web Access (Nginx / Apache)</option>
+          <option value="firewall">Firewall (UFW / iptables)</option>
+          <option value="windows">Windows Security / Sysmon (JSON)</option>
+        </select>
+
+        <label class="field-label" for="ingestPayload">Raw Log Lines (one per line)</label>
+        <textarea id="ingestPayload" rows="7" placeholder="Dec 14 13:45:01 prod-web-01 sshd[9011]: Failed password for invalid user admin from 203.0.113.55 port 44123 ssh2"></textarea>
+
+        <div class="modal-footer">
+          <button id="btnSubmitIngest" class="btn btn-primary">Ingest &amp; Correlate</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

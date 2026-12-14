@@ -1,0 +1,211 @@
+rules:
+  - id: RULE-001
+    name: SSH Brute Force Attempt
+    description: Detects 5 or more failed SSH login attempts from the same source IP within 120 seconds.
+    type: threshold
+    severity: high
+    mitre_tactic: Credential Access
+    mitre_technique: T1110.001 - Brute Force (Password Guessing)
+    window_seconds: 120
+    cooldown_seconds: 180
+    threshold: 5
+    group_by:
+      - src_ip
+    match:
+      source: linux_auth
+      event_type_in:
+        - ssh_failed_login
+        - ssh_invalid_user
+    tags:
+      - brute-force
+      - ssh
+
+  - id: RULE-002
+    name: Brute Force Followed by Successful SSH Login
+    description: Correlates multiple failed SSH logins from an IP followed by a successful login from the same IP, indicating likely account compromise.
+    type: sequence
+    severity: critical
+    mitre_tactic: Initial Access
+    mitre_technique: T1078 - Valid Accounts
+    window_seconds: 300
+    cooldown_seconds: 300
+    group_by:
+      - src_ip
+    stages:
+      - min_count: 3
+        match:
+          source: linux_auth
+          event_type_in:
+            - ssh_failed_login
+            - ssh_invalid_user
+      - min_count: 1
+        match:
+          source: linux_auth
+          event_type: ssh_successful_login
+    tags:
+      - account-compromise
+      - kill-chain
+
+  - id: RULE-003
+    name: Suspicious Sudo Escalation After Remote Login
+    description: Detects a successful remote SSH login on a host followed by a high-risk sudo command or user creation on the same host.
+    type: sequence
+    severity: critical
+    mitre_tactic: Privilege Escalation
+    mitre_technique: T1548.003 - Sudo and Sudo Caching
+    window_seconds: 300
+    cooldown_seconds: 300
+    group_by:
+      - host
+    stages:
+      - min_count: 1
+        match:
+          source: linux_auth
+          event_type: ssh_successful_login
+      - min_count: 1
+        match:
+          source: linux_auth
+          tags_contains_any:
+            - suspicious_command
+            - account_creation
+    tags:
+      - privilege-escalation
+      - post-exploitation
+
+  - id: RULE-004
+    name: Web Application Exploit Probe
+    description: Detects SQL injection, XSS, LFI, command injection, or automated scanner signatures in HTTP requests.
+    type: single
+    severity: high
+    mitre_tactic: Initial Access
+    mitre_technique: T1190 - Exploit Public-Facing Application
+    cooldown_seconds: 60
+    group_by:
+      - src_ip
+      - host
+    match:
+      source: web_access
+      event_type: web_exploit_probe
+    tags:
+      - web-attack
+      - owasp
+
+  - id: RULE-005
+    name: Web Vulnerability Scanner / 4xx Flood
+    description: Detects 10 or more HTTP 4xx/5xx client error responses from a single source IP within 60 seconds.
+    type: threshold
+    severity: medium
+    mitre_tactic: Reconnaissance
+    mitre_technique: T1595.002 - Vulnerability Scanning
+    window_seconds: 60
+    cooldown_seconds: 120
+    threshold: 10
+    group_by:
+      - src_ip
+    match:
+      source: web_access
+      outcome: failure
+    tags:
+      - scanning
+      - web
+
+  - id: RULE-006
+    name: Network Port Scan Detected
+    description: Detects a single source IP probing 8 or more distinct destination ports across firewall logs within 60 seconds.
+    type: threshold
+    severity: medium
+    mitre_tactic: Discovery
+    mitre_technique: T1046 - Network Service Discovery
+    window_seconds: 60
+    cooldown_seconds: 180
+    threshold: 8
+    distinct_field: dst_port
+    group_by:
+      - src_ip
+    match:
+      source: firewall
+      event_type: firewall_connection
+    tags:
+      - port-scan
+      - network
+
+  - id: RULE-007
+    name: Suspicious Encoded PowerShell Execution
+    description: Detects PowerShell execution with Base64-encoded commands or Invoke-Expression cradles.
+    type: single
+    severity: high
+    mitre_tactic: Execution
+    mitre_technique: T1059.001 - PowerShell
+    cooldown_seconds: 60
+    group_by:
+      - host
+      - user
+    match:
+      source: windows_security
+      event_type: suspicious_powershell_execution
+    tags:
+      - powershell
+      - lolbin
+
+  - id: RULE-008
+    name: Windows Security Audit Log Cleared
+    description: Detects Event ID 1102 indicating the Windows Security event log was cleared to cover attacker tracks.
+    type: single
+    severity: critical
+    mitre_tactic: Defense Evasion
+    mitre_technique: T1070.001 - Clear Windows Event Logs
+    cooldown_seconds: 60
+    group_by:
+      - host
+    match:
+      source: windows_security
+      event_type: audit_log_cleared
+    tags:
+      - defense-evasion
+      - log-tampering
+
+  - id: RULE-009
+    name: Cross-Source Web Exploit to Suspicious Outbound C2
+    description: Correlates a web exploit probe against a host followed by suspicious outbound external firewall traffic on the same host.
+    type: sequence
+    severity: critical
+    mitre_tactic: Command and Control
+    mitre_technique: T1071.001 - Web Protocols
+    window_seconds: 300
+    cooldown_seconds: 300
+    group_by:
+      - host
+    stages:
+      - min_count: 1
+        match:
+          source: web_access
+          event_type: web_exploit_probe
+      - min_count: 1
+        match:
+          source: firewall
+          tags_contains_all:
+            - outbound_external
+          tags_contains_any:
+            - suspicious_c2_port
+            - allow
+    tags:
+      - cross-source
+      - c2
+      - kill-chain
+
+  - id: RULE-010
+    name: Rogue Local Account Creation
+    description: Detects creation of a new local user account on Linux (useradd) or Windows (Event ID 4720).
+    type: single
+    severity: high
+    mitre_tactic: Persistence
+    mitre_technique: T1136.001 - Local Account
+    cooldown_seconds: 60
+    group_by:
+      - host
+      - user
+    match:
+      event_type: local_user_created
+    tags:
+      - persistence
+      - account-creation

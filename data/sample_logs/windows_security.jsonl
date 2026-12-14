@@ -1,0 +1,5 @@
+{"EventID": 4624, "UtcTime": "2026-12-14T08:02:10Z", "Computer": "WIN-DC01.corp.local", "TargetUserName": "svc_sync", "IpAddress": "10.10.4.12", "LogonType": 3}
+{"EventID": 4625, "UtcTime": "2026-12-14T08:15:02Z", "Computer": "WIN-DC01.corp.local", "TargetUserName": "Administrator", "IpAddress": "10.0.4.88", "LogonType": 3}
+{"EventID": 4688, "UtcTime": "2026-12-14T08:15:18Z", "Computer": "WIN-DC01.corp.local", "TargetUserName": "svc_build", "NewProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", "CommandLine": "powershell.exe -NoP -W Hidden -EncodedCommand SQBFAFgAIAAoAE4AZQB3AC0ATwBiAGoAZQBjAHQAIABOAGUAdAAuAFcAZQBiAEMAbABpAGUAbgB0ACkA"}
+{"EventID": 4720, "UtcTime": "2026-12-14T08:15:32Z", "Computer": "WIN-DC01.corp.local", "TargetUserName": "audit_svc_tmp"}
+{"EventID": 1102, "UtcTime": "2026-12-14T08:15:49Z", "Computer": "WIN-DC01.corp.local", "TargetUserName": "svc_build"}
